@@ -1,0 +1,68 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090a0d"><title>الشطرنج أونلاين | OPEN KEY STUDIO</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#30343d,#101218 48%,#08090c);color:#f5f6f8;font-family:Tahoma,Arial,sans-serif;padding:18px}
+main{max-width:850px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px}.top a{color:#d8dbe1;text-decoration:none}.panel{background:#141720;border:1px solid #30343e;border-radius:18px;padding:18px}.controls{display:flex;gap:8px;flex-wrap:wrap}.controls input{flex:1;min-width:120px;background:#090b10;color:white;border:1px solid #363b47;border-radius:9px;padding:12px;font-size:15px}.controls button,.action{background:#dce0e6;color:#111;border:0;border-radius:9px;padding:12px 15px;font-weight:bold;cursor:pointer}.controls button.alt,.action.alt{background:#252a34;color:#fff;border:1px solid #424957}
+.status{margin:14px 0;color:#d6d9e0;font-size:13px;line-height:1.8}.board{width:min(92vw,560px);aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border:7px solid #262a32;border-radius:8px;overflow:hidden;margin:15px auto;background:#262a32;direction:ltr}
+.square{border:0;padding:0;margin:0;border-radius:0;display:grid;place-items:center;position:relative;font-size:clamp(24px,6.5vw,52px);cursor:pointer}.light{background:#e8d9bd;color:#161616}.dark{background:#78916e;color:#161616}.square.sel{outline:4px solid #e7c65f;outline-offset:-4px}.square.target:after{content:"";width:22%;height:22%;background:#253b2c99;border-radius:50%;position:absolute}.square.capture:after{content:"";position:absolute;inset:3px;border:4px solid #a72c2c99;border-radius:50%}
+.row{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}.history{max-height:130px;overflow:auto;color:#b9bec8;font-size:12px;line-height:1.9;margin-top:12px}
+.small{font-size:11px;color:#9fa5b0;line-height:1.8;margin-top:12px}
+@media(max-width:520px){body{padding:10px}.panel{padding:12px}.top strong{font-size:12px}.controls button{padding:11px 12px;font-size:12px}.board{border-width:4px}}
+</style></head><body><main><div class="top"><strong>♟ OPEN KEY STUDIO · CHESS</strong><a href="./index.html">← العودة للمكتبة</a></div>
+<div class="panel"><h2 style="margin:0 0 8px">الشطرنج أونلاين</h2><div class="controls"><input id="name" maxlength="18" placeholder="اسمك"><button id="create">إنشاء غرفة</button><input id="code" maxlength="8" placeholder="كود الغرفة"><button id="join" class="alt">انضمام</button></div>
+<div id="status" class="status">أنشئ غرفة وابعث الكود لصاحبك. لازم الاتنين يفتحوا نفس رابط الموقع.</div>
+<div class="board" id="board" aria-label="رقعة الشطرنج"></div>
+<div class="row"><button class="action alt" id="flip">تدوير الرقعة</button><button class="action alt" id="reset">إعادة المباراة</button></div>
+<div id="history" class="history"></div>
+<div class="small">الشطرنج لعبة أونلاين بين لاعبين. قواعد النقلات والتحقق من قانونية الحركة تتم عبر مكتبة الشطرنج. الاتصال يحتاج تشغيل الموقع على سيرفر Node.js.</div></div></main>
+<script type="module">
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.0.0/dist/esm/chess.js';
+const $=id=>document.getElementById(id), game=new Chess();
+const glyph={w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}};
+let color='w',room='',pid='',source=null,targets=[],es=null,flipped=false,applyingRemote=false,history=[];
+function say(s){$('status').textContent=s}
+function render(){
+ const b=$('board');b.innerHTML='';let squares=[];
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){let file=String.fromCharCode(97+c),rank=8-r;squares.push(file+rank)}
+ if(flipped)squares=squares.reverse();
+ squares.forEach((sq,i)=>{const p=game.get(sq),el=document.createElement('button');el.className='square '+(((Math.floor(i/8)+i%8)%2===0)?'light':'dark');
+ if(source===sq)el.classList.add('sel');if(targets.includes(sq))el.classList.add(p?'capture':'target');
+ el.textContent=p?glyph[p.color][p.type]:'';el.setAttribute('aria-label',sq);el.onclick=()=>clickSquare(sq);b.appendChild(el)});
+ $('history').textContent=history.map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join('  ');
+}
+function clickSquare(sq){
+ if(!room){say('اتصل بغرفة أولًا عشان تلعب أونلاين.');return}
+ if(game.isGameOver()){say('انتهت المباراة.');return}
+ const p=game.get(sq);
+ if(source){try{const mv=game.move({from:source,to:sq,promotion:'q'});if(mv){history.push(mv.san);source=null;targets=[];render();publish();updateStatus();return}}catch(e){}
+ }
+ if(p&&p.color===color){source=sq;targets=game.moves({square:sq,verbose:true}).map(m=>m.to)}else{source=null;targets=[]}
+ render();
+}
+function updateStatus(){
+ let s=game.isCheckmate()?'كش مات! انتهت المباراة.':game.isDraw()?'تعادل.':game.isCheck()?'كش! ':'';
+ if(!game.isGameOver())s+=(game.turn()==='w'?'دور الأبيض':'دور الأسود');
+ say(s+' · أنت '+(color==='w'?'الأبيض':'الأسود')+' · الغرفة '+room);
+}
+async function publish(){
+ if(!room||applyingRemote)return;
+ await fetch('/p',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:'chess-'+room,id:pid,p:{kind:'chess',fen:game.fen(),history,name:$('name').value||'لاعب',color,updated:Date.now()}})});
+}
+function connect(code){
+ room=code.toUpperCase();pid=(crypto.randomUUID?crypto.randomUUID():'p'+Math.random().toString(36).slice(2));
+ es=new EventSource('/events?room='+encodeURIComponent('chess-'+room)+'&id='+encodeURIComponent(pid));
+ es.onmessage=e=>{try{
+  const arr=JSON.parse(e.data),others=arr.filter(x=>x.id!==pid&&x.p&&x.p.kind==='chess');
+  if(others.length){const other=others[others.length-1].p;if(!color)color=other.color==='w'?'b':'w';
+   if(other.fen&&other.fen!==game.fen()){applyingRemote=true;game.load(other.fen);history=other.history||[];applyingRemote=false;source=null;targets=[];render();updateStatus()}}
+  else if(!color)color='w';
+ }catch(err){}};
+ es.onerror=()=>say('الاتصال بالسيرفر انقطع. تأكد أن السيرفر يعمل.');
+ say('تم فتح الغرفة '+room+'؛ جاري انتظار اللاعب الثاني…');
+ setTimeout(()=>{if(!color)color='w';publish()},400);
+}
+$('create').onclick=()=>{const c=Math.random().toString(36).slice(2,7).toUpperCase();$('code').value=c;color='w';connect(c);setTimeout(publish,600)};
+$('join').onclick=()=>{const c=$('code').value.trim();if(c.length<3){say('اكتب كود الغرفة.');return}color='b';connect(c);setTimeout(publish,700)};
+$('flip').onclick=()=>{flipped=!flipped;render()};
+$('reset').onclick=()=>{if(color!=='w'){say('الأبيض فقط يبدأ مباراة جديدة.');return}game.reset();history=[];source=null;targets=[];render();publish();updateStatus()};
+render();
+</script></body></html>
